@@ -3230,7 +3230,19 @@ const sims=[
   }
 ];
 
-let sI=0, sP=0, simLives=3, simTimeLeft=25, simTimer=null, simNextTmr=null, simPaused=false, simRunning=false;
+let sI=0, sP=0, simLives=3, simTimeLeft=25, simTimer=null, simNextTmr=null, simPaused=false, simRunning=false, simDeck=[];
+
+function shuffleArr(arr){
+  const a=[...arr];
+  for(let i=a.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1));
+    [a[i],a[j]]=[a[j],a[i]];
+  }
+  return a;
+}
+function buildSimDeck(){
+  simDeck=shuffleArr(sims).map(s=>({...s, o:shuffleArr(s.o)}));
+}
 
 function isFsSupported(){
   return Boolean(document.fullscreenEnabled || document.webkitFullscreenEnabled);
@@ -3356,6 +3368,7 @@ function flashSimStage(kind){
 function enterSimMode(){
   stopSimTimers();
   document.body.classList.add('game-fullscreen-active');
+  buildSimDeck();
   sI=0;sP=0;simLives=3;simPaused=false;simRunning=false;
   document.getElementById('simPauseOverlay').classList.remove('open');
   document.getElementById('simEndOverlay').classList.remove('open');
@@ -3369,6 +3382,7 @@ function enterSimMode(){
 function startSimGame(){
   tone('click');
   requestGameFullscreen();
+  buildSimDeck();
   sI=0;sP=0;simLives=3;simPaused=false;simRunning=true;
   document.getElementById('simStartOverlay').classList.remove('open');
   document.getElementById('simPauseOverlay').classList.remove('open');
@@ -3390,6 +3404,7 @@ function togglePauseSim(force){
 function restartSimGame(){
   tone('click');
   stopSimTimers();
+  buildSimDeck();
   sI=0;sP=0;simLives=3;simPaused=false;simRunning=true;
   document.getElementById('simStartOverlay').classList.remove('open');
   document.getElementById('simPauseOverlay').classList.remove('open');
@@ -3423,22 +3438,25 @@ function endSimGame(completed){
 }
 
 function renderSimStepper(){
+  const list=simDeck.length?simDeck:sims;
   const st=document.getElementById('simStepper');
-  st.innerHTML=sims.map((_,idx)=>`<span class="lvl-dot ${idx<sI?'done':idx===sI?'active':''}"></span>`).join('');
+  st.innerHTML=list.map((_,idx)=>`<span class="lvl-dot ${idx<sI?'done':idx===sI?'active':''}"></span>`).join('');
 }
 
 function loadSim(withTimer=false){
   clearInterval(simTimer);
   clearTimeout(simNextTmr);
-  const s = sims[sI];
+  if(!simDeck.length)buildSimDeck();
+  const s = simDeck[sI];
   const rb = rambu.find(x=>x.id===s.r);
+  const opts = shuffleArr(s.o);
 
-  document.getElementById('simProg').textContent = `Level ${sI+1} dari ${sims.length}`;
+  document.getElementById('simProg').textContent = `Level ${sI+1} dari ${simDeck.length}`;
   document.getElementById('simPts').textContent = `Poin Keselamatan: ${sP}`;
   renderSimStepper();
   renderSimLives();
   document.getElementById('gameSignBoard').innerHTML = getImgTag(rb);
-  document.getElementById('simTit').textContent = s.j;
+  document.getElementById('simTit').textContent = `Level ${sI+1}: ` + s.j.replace(/^Level\s+\d+:\s*/i,'');
   document.getElementById('simTxt').textContent = s.c;
 
   const stage = document.getElementById('gameStage');
@@ -3471,7 +3489,7 @@ function loadSim(withTimer=false){
   document.getElementById('simFb').className = 'fb-box';
   document.getElementById('simNext').style.display = 'none';
 
-  s.o.forEach((op, i)=>{
+  opts.forEach((op, i)=>{
     const b = document.createElement('button');
     b.className = 'opt-btn';
     b.innerHTML = `<span class="opt-let">${String.fromCharCode(65+i)}</span><span>${op.t}</span>`;
@@ -3600,7 +3618,21 @@ const soal=[
 ];
 
 let qq=[],qi=0,qs=0,ql=3,tlft=20,qTmr=null,pNm="Siswa Hebat";
-function startQuiz(){const v=document.getElementById('pName').value.trim();if(v)pNm=v;toggleMusic(true);tone('click');qq=[...soal].sort(()=>Math.random()-.5).slice(0,10);qi=0;qs=0;ql=3;document.getElementById('qStart').style.display='none';document.getElementById('qRes').style.display='none';document.getElementById('qPlay').style.display='block';loadQ()}
+function startQuiz(){
+  const v=document.getElementById('pName').value.trim();
+  if(v)pNm=v;
+  toggleMusic(true);
+  tone('click');
+  qq=shuffleArr(soal).slice(0,10).map(item=>{
+    const opts=shuffleArr(item.o.map((txt,idx)=>({txt,ok:idx===item.j})));
+    return {r:item.r,q:item.q,o:opts.map(x=>x.txt),j:opts.findIndex(x=>x.ok)};
+  });
+  qi=0;qs=0;ql=3;
+  document.getElementById('qStart').style.display='none';
+  document.getElementById('qRes').style.display='none';
+  document.getElementById('qPlay').style.display='block';
+  loadQ();
+}
 function loadQ(){clearInterval(qTmr);if(ql<=0||qi>=qq.length)return endQ();const q=qq[qi],rb=rambu.find(x=>x.id===q.r);document.getElementById('qNum').textContent=`Soal ${qi+1}/10`;document.getElementById('qScr').textContent=`Skor: ${qs}`;document.getElementById('qLiv').innerHTML=renderHearts(ql);document.getElementById('qSvg').innerHTML=getImgTag(rb);document.getElementById('qTxt').textContent=q.q;document.getElementById('qFb').className='fb-box';const od=document.getElementById('qOpts');od.innerHTML='';q.o.forEach((tx,i)=>{const b=document.createElement('button');b.className='opt-btn';b.innerHTML=`<span class="opt-let">${String.fromCharCode(65+i)}</span><span>${tx}</span>`;b.onclick=()=>ansQ(i,b);od.appendChild(b)});tlft=20;upTim();qTmr=setInterval(()=>{tlft--;upTim();if(tlft<=0){clearInterval(qTmr);ql--;tone('no');qi++;loadQ()}},1000)}
 function upTim(){document.getElementById('qTim').textContent=`${tlft}s`;const f=document.getElementById('tFill');f.style.width=(tlft*5)+'%';f.style.background=tlft>10?'#16a34a':tlft>5?'#f59e0b':'#dc2626'}
 function ansQ(i,b){clearInterval(qTmr);const q=qq[qi],bs=document.querySelectorAll('#qOpts .opt-btn');bs.forEach(x=>x.disabled=true);const f=document.getElementById('qFb');f.classList.add('show');if(i===q.j){tone('ok');b.classList.add('correct');qs+=10;document.getElementById('qScr').textContent=`Skor: ${qs}`;f.style.background='#dcfce7';f.style.borderColor='#86efac';f.style.color='#14532d';f.textContent='✓ Jawaban Benar! (+10 Poin)'}else{tone('no');b.classList.add('wrong');bs[q.j].classList.add('correct');ql--;document.getElementById('qLiv').innerHTML=renderHearts(Math.max(0,ql));f.style.background='#fee2e2';f.style.borderColor='#fca5a5';f.style.color='#7f1d1d';f.textContent='✕ Kurang tepat! Jawaban yang benar: '+q.o[q.j]}setTimeout(()=>{qi++;loadQ()},1450)}
